@@ -188,7 +188,56 @@ class Command_CopyElement(QUndoCommand):
         self.element.hidden = True
         self.editor.add_undo_level(1, [self.element])
 
+class Command_RenameElement(QUndoCommand):
+    '''Copys a source frame's transformation and sets a new parent
+    '''
 
+    def __init__(self, editor, element, new_name):
+        QUndoCommand.__init__(self, "Rename")
+        self.editor = editor
+        self.element = element
+
+        self.was_active = editor.active_frame is element
+
+        self.new_name = new_name
+        self.old_name = element.name
+
+        self.element.name = self.new_name
+        
+    def redo(self):
+        if self.was_active:
+            self.editor.active_frame = self.element
+            self.editor.add_undo_level(2)
+
+        # Remove old frame
+        self.editor.frames.pop(self.old_name, None)
+
+        # Add new frame
+        self.element.name = self.new_name
+        self.editor.frames[self.new_name] = self.element
+        self.editor.add_undo_level(1, [self.element])
+
+        # Update parent names 
+        for frame in self.editor.frames.values():
+            if frame.parent == self.old_name:
+                frame.parent = self.new_name
+        self.editor.add_undo_level(4, [frame])
+
+    def undo(self):
+        if self.was_active:
+            self.editor.active_frame = self.element
+            self.editor.add_undo_level(2)
+
+        self.editor.frames.pop(self.new_name, None)
+
+        self.element.name = self.old_name
+        self.editor.frames[self.old_name] = self.element
+        self.editor.add_undo_level(1, [self.element])
+
+        for frame in self.editor.frames.values():
+            if frame.parent == self.new_name:
+                frame.parent = self.old_name
+        self.editor.add_undo_level(4, [frame])
 
 class Command_RebaseElement(QUndoCommand):
     '''Copys a source frame's transformation and sets a new parent
@@ -499,7 +548,7 @@ class Command_SetGroup(QUndoCommand):
         self.editor.add_undo_level(1+4, [self.element])
 
     def undo(self):
-        self.element.set_color(self.old_group)
+        self.element.set_group(self.old_group)
         self.editor.add_undo_level(1+4, [self.element])
 
 
